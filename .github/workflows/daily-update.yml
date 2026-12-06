@@ -1,0 +1,44 @@
+# Retrains the model and republishes predictions every morning.
+# The dashboard on austingenova.com reads site/data/predictions.json straight from this repo.
+name: Daily update
+
+on:
+  schedule:
+    - cron: "23 10 * * *"     # 10:23 UTC = 5:23 AM Eastern (6:23 AM during daylight time)
+  workflow_dispatch:          # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: write             # needed to commit the new predictions
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install packages
+        run: pip install -r requirements.txt
+
+      # Past seasons never change, so keep them between runs instead of re-downloading
+      - name: Cache historical data
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: raw-data-${{ github.run_id }}
+          restore-keys: raw-data-
+
+      - name: Refresh data, retrain, predict
+        run: python scripts/update.py
+
+      - name: Commit new predictions
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data/predictions.json data/predictions_log.csv
+          git diff --cached --quiet || git commit -m "Daily predictions $(date -u +%Y-%m-%d)"
+          git push
