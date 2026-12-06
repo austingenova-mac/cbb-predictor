@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>College Hoops Model — Austin Genova</title>
+<meta name="description" content="A machine learning model that predicts every men's college basketball game, updated daily.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d1117; --panel: #151b24; --panel-2: #1b2330; --line: #263142;
+    --text: #e8edf4; --muted: #8b98ab; --dim: #5d6a7d;
+    --accent: #ff7a1a; --accent-soft: rgba(255,122,26,.14);
+    --good: #3ecf8e; --bad: #ff5d5d;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 Inter, system-ui, sans-serif; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+  .num, .mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+  /* Header */
+  header { border-bottom: 1px solid var(--line); background:
+    radial-gradient(900px 300px at 85% -50%, rgba(255,122,26,.18), transparent 70%); }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; padding: 40px 0 24px; flex-wrap: wrap; }
+  .eyebrow { color: var(--accent); font: 700 13px/1 "Barlow Condensed", sans-serif; letter-spacing: .14em; text-transform: uppercase; }
+  h1 { font: 800 clamp(40px, 6vw, 64px)/.95 "Barlow Condensed", sans-serif; margin: 10px 0 10px; letter-spacing: -.01em; text-transform: uppercase; }
+  .sub { color: var(--muted); max-width: 560px; margin: 0; }
+  .updated { color: var(--dim); font-size: 13px; text-align: right; }
+  .updated b { color: var(--muted); font-weight: 500; }
+
+  /* KPIs */
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 24px 0 8px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+  .kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .kpi .value { font: 700 34px/1.1 "Barlow Condensed", sans-serif; margin-top: 6px; }
+  .kpi .note { color: var(--dim); font-size: 12.5px; margin-top: 2px; }
+  .kpi .note .up { color: var(--good); }
+
+  /* Tabs */
+  nav.tabs { display: flex; gap: 4px; margin-top: 20px; }
+  nav.tabs button { background: none; border: 0; color: var(--muted); font: 700 16px "Barlow Condensed", sans-serif;
+    letter-spacing: .06em; text-transform: uppercase; padding: 12px 16px; cursor: pointer; border-bottom: 3px solid transparent; }
+  nav.tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+  nav.tabs button:hover { color: var(--text); }
+  section.tab { display: none; padding: 28px 0 60px; }
+  section.tab.active { display: block; }
+
+  /* Controls */
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 18px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { background: var(--panel); border: 1px solid var(--line); color: var(--muted); border-radius: 999px;
+    padding: 6px 13px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+  .chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+  .chip .count { color: var(--dim); margin-left: 4px; }
+  input[type=search] { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 8px;
+    padding: 8px 12px; font: inherit; font-size: 14px; min-width: 200px; }
+  input[type=search]:focus { outline: none; border-color: var(--accent); }
+  .spacer { flex: 1; }
+  label.toggle { color: var(--muted); font-size: 13.5px; display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  select { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13.5px; }
+
+  /* Game cards */
+  .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+  .game { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px 14px; }
+  .game .meta { display: flex; justify-content: space-between; color: var(--dim); font-size: 12px; margin-bottom: 10px; }
+  .game .meta .tag { color: var(--accent); }
+  .team { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 4px 0; }
+  .team img { width: 28px; height: 28px; object-fit: contain; }
+  .team .logo-ph { width: 28px; height: 28px; border-radius: 50%; background: var(--panel-2); }
+  .team .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .team .nm .rk { color: var(--dim); font: 500 12px "JetBrains Mono", monospace; margin-right: 6px; }
+  .team .nm .rec { color: var(--dim); font-weight: 400; font-size: 12.5px; margin-left: 6px; }
+  .team .pct { font: 700 22px/1 "Barlow Condensed", sans-serif; color: var(--muted); }
+  .team.fav .pct { color: var(--text); }
+  .bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; margin: 10px 0 8px; background: var(--panel-2); }
+  .bar span:first-child { background: var(--dim); }
+  .bar span:last-child { background: var(--accent); }
+  .bar.away-fav span:first-child { background: var(--accent); }
+  .bar.away-fav span:last-child { background: var(--dim); }
+  .spread { color: var(--muted); font-size: 13px; }
+  .spread b { color: var(--text); font-weight: 600; }
+  .empty { color: var(--muted); padding: 40px; text-align: center; background: var(--panel); border-radius: var(--radius); }
+
+  /* Tables */
+  .table-wrap { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .05em;
+    padding: 12px 12px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; user-select: none; position: sticky; top: 0; background: var(--panel); }
+  th.sorted { color: var(--accent); }
+  th.r, td.r { text-align: right; }
+  td { padding: 9px 12px; border-bottom: 1px solid #1c2431; white-space: nowrap; }
+  tr:hover td { background: var(--panel-2); }
+  td.team-cell { display: flex; gap: 10px; align-items: center; font-weight: 600; }
+  td.team-cell img { width: 22px; height: 22px; object-fit: contain; }
+  .sm { color: var(--dim); font-size: 12px; margin-left: 4px; }
+  .chg { font-size: 12px; font-family: "JetBrains Mono", monospace; }
+  .chg.up { color: var(--good); } .chg.down { color: var(--bad); } .chg.flat { color: var(--dim); }
+  .em-pos { color: var(--text); } .em-neg { color: var(--muted); }
+  .more { margin-top: 12px; text-align: center; }
+  .more button { background: var(--panel); color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 8px 16px; cursor: pointer; font: inherit; font-size: 13.5px; }
+
+  /* Track record */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+  .card h3 { font: 700 20px "Barlow Condensed", sans-serif; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 4px; }
+  .card p.desc { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; }
+  svg text { fill: var(--muted); font: 11px Inter, sans-serif; }
+  .legend { display: flex; gap: 16px; font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .results { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow-y: auto; }
+  .results li { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; padding: 7px 0; border-bottom: 1px solid #1c2431; font-size: 13.5px; align-items: center; }
+  .results .ok { color: var(--good); } .results .no { color: var(--bad); }
+  .results .p { color: var(--dim); font-size: 12px; }
+  .bt td.best { color: var(--accent); font-weight: 600; }
+
+  /* Method */
+  .method { max-width: 760px; }
+  .method h3 { font: 700 22px "Barlow Condensed", sans-serif; text-transform: uppercase; letter-spacing: .04em; margin: 28px 0 6px; }
+  .method p, .method li { color: #c4cdd9; }
+  .method code { background: var(--panel-2); padding: 1px 6px; border-radius: 4px; font-size: 13px; }
+  .formula { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); padding: 12px 16px; border-radius: 8px; font-family: "JetBrains Mono", monospace; font-size: 13.5px; overflow-x: auto; }
+
+  footer { border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; padding: 24px 0 40px; }
+  footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .loading { padding: 80px 0; text-align: center; color: var(--muted); }
+
+  @media (max-width: 760px) {
+    .kpis { grid-template-columns: 1fr 1fr; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .updated { text-align: left; }
+    nav.tabs { overflow-x: auto; }
+    .hide-sm { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <div class="eyebrow">Men's college basketball · <span id="season">—</span></div>
+        <h1>College Hoops Model</h1>
+        <p class="sub">Win probabilities for every Division I game, from opponent-adjusted efficiency ratings and a model trained on 100,000+ games. Updated every morning.</p>
+      </div>
+      <div class="updated">Updated <b id="updated">—</b><br>Games through <b id="through">—</b></div>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <nav class="tabs" role="tablist">
+      <button class="active" data-tab="games">Games</button>
+      <button data-tab="rankings">Power rankings</button>
+      <button data-tab="record">Track record</button>
+      <button data-tab="method">How it works</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="loading" id="loading">Loading predictions…</div>
+
+  <section class="tab active" id="tab-games">
+    <div class="controls">
+      <div class="chips" id="day-chips"></div>
+      <div class="spacer"></div>
+      <label class="toggle"><input type="checkbox" id="top25"> Top 25 only</label>
+      <select id="game-sort">
+        <option value="time">Sort: tip-off</option>
+        <option value="close">Sort: closest games</option>
+        <option value="best">Sort: best matchups</option>
+      </select>
+      <input type="search" id="game-search" placeholder="Search a team…">
+    </div>
+    <div class="games" id="games"></div>
+  </section>
+
+  <section class="tab" id="tab-rankings">
+    <div class="controls">
+      <p class="sub" style="margin:0">Adjusted efficiency margin (AdjEM) = points per 100 possessions better than an average D1 team, on a neutral court.</p>
+      <div class="spacer"></div>
+      <input type="search" id="rank-search" placeholder="Search a team…">
+    </div>
+    <div class="table-wrap">
+      <table id="rank-table">
+        <thead><tr>
+          <th data-k="rank" class="r">#</th><th data-k="name">Team</th><th data-k="record" class="hide-sm">Record</th>
+          <th data-k="adj_em" class="r">AdjEM</th><th data-k="adj_o" class="r">Off.</th><th data-k="adj_d" class="r">Def.</th>
+          <th data-k="elo" class="r hide-sm">Elo</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="more"><button id="rank-more">Show all teams</button></div>
+  </section>
+
+  <section class="tab" id="tab-record">
+    <div class="grid-2">
+      <div class="card">
+        <h3>Is it calibrated?</h3>
+        <p class="desc">When the model says a team has a 70% chance, they should win about 70% of the time. Dots on the dashed line = perfectly calibrated. This season's games only.</p>
+        <div id="calib"></div>
+      </div>
+      <div class="card">
+        <h3>Week by week</h3>
+        <p class="desc">Share of games where the model's favorite won, this season.</p>
+        <div id="weekly"></div>
+      </div>
+      <div class="card">
+        <h3>Backtest: 3 unseen seasons</h3>
+        <p class="desc">Trained on 2011–2023, tested on every game of 2023-24 through 2025-26. Log loss and Brier score: lower is better.</p>
+        <div class="table-wrap" style="border:0"><table class="bt" id="backtest"></table></div>
+      </div>
+      <div class="card">
+        <h3>Latest results</h3>
+        <p class="desc">Recent games with the model's pre-game probability for the favorite.</p>
+        <div class="chips" style="margin-bottom:10px">
+          <button class="chip active" data-res="all">All</button>
+          <button class="chip" data-res="miss">Upsets</button>
+          <button class="chip" data-res="close">Toss-ups</button>
+        </div>
+        <ul class="results" id="results"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="tab method" id="tab-method">
+    <h3>The idea</h3>
+    <p>Raw stats lie in college basketball. There are 365 Division I teams, most of them never play each other, and some schedules are far harder than others. Scoring 120 points per 100 possessions against a top-10 defense is not the same as doing it against a non-D1 school. So the core of this model is rating every team <em>adjusted for who they played</em>.</p>
+    <h3>1 · Opponent-adjusted ratings</h3>
+    <p>Every team-game becomes one equation:</p>
+    <div class="formula">points per 100 possessions ≈ league avg + OFFENSE[team] + DEFENSE[opponent] + home court</div>
+    <p>Stacking ~12,000 of these per season gives a big sparse linear system that's solved with <strong>ridge regression</strong> (scikit-learn). The ridge penalty shrinks ratings toward average when a team has only played a few games, which keeps November ratings from going wild. Early in the season, last season's games are blended in with a weight that fades as this season's games pile up.</p>
+    <h3>2 · Elo</h3>
+    <p>A classic Elo system with a margin-of-victory multiplier and season-to-season regression to the mean adds a second, independent read on team strength.</p>
+    <h3>3 · The prediction model</h3>
+    <p>A logistic regression turns three features into a win probability: the adjusted-rating gap, the Elo gap, and home court (zero at neutral sites). A linear regression on the same features gives the projected margin. I tested adding the "four factors" and switching to gradient boosting; each improved log loss by only about 0.002, so the final model stays simple and explainable.</p>
+    <h3>4 · No peeking</h3>
+    <p>Every feature for a game uses only games played <em>before</em> it. Ratings are refit weekly through history, and the model is evaluated on whole seasons it never trained on. Using end-of-season ratings instead would make results look much better (log loss 0.449 vs 0.495), but that improvement would be fake.</p>
+    <h3>Stack</h3>
+    <p>Python · pandas · scikit-learn · ESPN data via the <a href="https://github.com/sportsdataverse/sportsdataverse-data">SportsDataverse</a> · GitHub Actions retrains and republishes this page's data every morning.</p>
+    <p><a href="https://github.com/austingenova-mac/cbb-predictor">View the code on GitHub →</a></p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Built by <a href="https://austingenova.com">Austin Genova</a></span>
+    <span>For fun and learning. Not betting advice.</span>
+  </div>
+</footer>
+
+<script>
+// Where to load data from. On austingenova.com the JSON comes straight from GitHub,
+// where the daily GitHub Action commits it; locally it's read from ./data/.
+const RAW_URL = "https://raw.githubusercontent.com/austingenova-mac/cbb-predictor/main/site/data/predictions.json";
+const params = new URLSearchParams(location.search);
+const DATA_URL = params.get("data") || (location.hostname.endsWith("austingenova.com") ? RAW_URL : "data/predictions.json");
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const pct = p => Math.round(p * 100) + "%";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const logo = (url, cls = "") => url ? `<img src="${esc(url)}" alt="" loading="lazy" class="${cls}" onerror="this.style.visibility='hidden'">` : `<span class="logo-ph"></span>`;
+const winPct = rec => { const [w, l] = rec.split("-").map(Number); return w / ((w + l) || 1); };
+const fmtDay = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+
+let D, state = { day: null, top25: false, sort: "time", q: "", rankAll: false, rankSort: { k: "rank", dir: 1 }, rq: "", res: "all" };
+
+fetch(DATA_URL, { cache: "no-cache" })
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(d => { D = d; init(); })
+  .catch(e => { $("#loading").textContent = "Couldn't load predictions (" + e.message + ")."; });
+
+function init() {
+  $("#loading").remove();
+  $("#season").textContent = D.season;
+  $("#updated").textContent = new Date(D.updated_at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  $("#through").textContent = fmtDay(D.data_through);
+  renderKpis();
+  const days = [...new Set(D.upcoming.map(g => g.date))].sort();
+  state.day = days[0] || null;
+  $("#day-chips").innerHTML = days.map(d => {
+    const n = D.upcoming.filter(g => g.date === d).length;
+    return `<button class="chip" data-day="${d}">${fmtDay(d)}<span class="count">${n}</span></button>`;
+  }).join("");
+  $$("#day-chips .chip").forEach(b => b.onclick = () => { state.day = b.dataset.day; renderGames(); });
+  $("#top25").onchange = e => { state.top25 = e.target.checked; renderGames(); };
+  $("#game-sort").onchange = e => { state.sort = e.target.value; renderGames(); };
+  $("#game-search").oninput = e => { state.q = e.target.value.toLowerCase(); renderGames(); };
+  $("#rank-search").oninput = e => { state.rq = e.target.value.toLowerCase(); renderRankings(); };
+  $("#rank-more").onclick = () => { state.rankAll = !state.rankAll; renderRankings(); };
+  $$("#rank-table th").forEach(th => th.onclick = () => {
+    const k = th.dataset.k, lowerBetter = ["rank", "adj_d", "name"].includes(k);
+    state.rankSort = state.rankSort.k === k ? { k, dir: -state.rankSort.dir } : { k, dir: lowerBetter ? 1 : -1 };
+    renderRankings();
+  });
+  $$("[data-res]").forEach(b => b.onclick = () => { state.res = b.dataset.res; $$("[data-res]").forEach(x => x.classList.toggle("active", x === b)); renderResults(); });
+  $$("nav.tabs button").forEach(b => b.onclick = () => {
+    $$("nav.tabs button").forEach(x => x.classList.toggle("active", x === b));
+    $$("section.tab").forEach(s => s.classList.toggle("active", s.id === "tab-" + b.dataset.tab));
+    history.replaceState(null, "", "#" + b.dataset.tab);
+  });
+  const h = location.hash.slice(1);
+  if (h) $(`nav.tabs button[data-tab="${h}"]`)?.click();
+  renderGames(); renderRankings(); renderRecord();
+}
+
+function renderKpis() {
+  const s = D.season_so_far, bt = D.backtest.find(r => r.model === "This model"), bElo = D.backtest.find(r => r.model === "Elo");
+  const better = ((1 - s.log_loss / s.elo_log_loss) * 100).toFixed(0);
+  $("#kpis").innerHTML = [
+    ["Picks correct this season", pct(s.accuracy), `${s.correct.toLocaleString()} of ${s.games.toLocaleString()} games`],
+    ["Log loss vs. Elo", s.log_loss.toFixed(3), `<span class="up">${better}% better</span> than Elo (${s.elo_log_loss.toFixed(3)})`],
+    ["Backtest accuracy", pct(bt.accuracy), `${bt.games.toLocaleString()} games in 3 unseen seasons`],
+    ["Home court is worth", (D.home_court_pts_per_100 ?? 0).toFixed(1), "points per 100 possessions"],
+  ].map(([l, v, n]) => `<div class="kpi"><div class="label">${l}</div><div class="value num">${v}</div><div class="note">${n}</div></div>`).join("");
+}
+
+function renderGames() {
+  $$("#day-chips .chip").forEach(c => c.classList.toggle("active", c.dataset.day === state.day));
+  let gs = D.upcoming.filter(g => g.date === state.day);
+  if (state.top25) gs = gs.filter(g => (g.home.rank && g.home.rank <= 25) || (g.away.rank && g.away.rank <= 25));
+  if (state.q) gs = D.upcoming.filter(g => (g.home.name + " " + g.away.name).toLowerCase().includes(state.q));
+  const quality = g => -((g.home.rank || 400) + (g.away.rank || 400));
+  if (state.sort === "close") gs.sort((a, b) => Math.abs(a.home_win_prob - .5) - Math.abs(b.home_win_prob - .5));
+  else if (state.sort === "best") gs.sort((a, b) => quality(b) - quality(a));
+  else gs.sort((a, b) => (a.tipoff || "").localeCompare(b.tipoff || ""));
+  $("#games").innerHTML = gs.length ? gs.map(gameCard).join("") : `<div class="empty">No games match.</div>`;
+}
+
+function gameCard(g) {
+  const ph = g.home_win_prob, pa = 1 - ph, homeFav = ph >= .5;
+  const time = g.tipoff ? new Date(g.tipoff).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "TBD";
+  const fav = homeFav ? g.home : g.away, m = Math.abs(g.home_margin);
+  const row = (t, p, isFav) => `<div class="team ${isFav ? "fav" : ""}">${logo(t.logo)}
+      <div class="nm">${t.rank && t.rank <= 400 ? `<span class="rk">${t.rank}</span>` : ""}${esc(t.name || "Non-D1")}<span class="rec">${t.record}</span></div>
+      <div class="pct">${pct(p)}</div></div>`;
+  return `<div class="game">
+    <div class="meta"><span>${state.q ? fmtDay(g.date) + " · " : ""}${time}</span><span class="tag">${g.neutral ? "Neutral site" : ""}</span></div>
+    ${row(g.away, pa, !homeFav)}
+    ${row(g.home, ph, homeFav)}
+    <div class="bar ${homeFav ? "" : "away-fav"}"><span style="width:${pa * 100}%"></span><span style="width:${ph * 100}%"></span></div>
+    <div class="spread">Projected: <b>${esc(fav.name || "Non-D1")} by ${m.toFixed(1)}</b>${g.neutral ? "" : ` · at ${esc(g.home.name)}`}</div>
+  </div>`;
+}
+
+function renderRankings() {
+  let rows = [...D.rankings];
+  if (state.rq) rows = rows.filter(r => r.name.toLowerCase().includes(state.rq));
+  const { k, dir } = state.rankSort;
+  rows.sort((a, b) => {
+    let x = a[k], y = b[k];
+    if (k === "record") { x = winPct(a.record); y = winPct(b.record); }
+    return (x > y ? 1 : x < y ? -1 : 0) * dir;
+  });
+  if (!state.rankAll && !state.rq) rows = rows.slice(0, 50);
+  $$("#rank-table th").forEach(th => th.classList.toggle("sorted", th.dataset.k === k));
+  $("#rank-table tbody").innerHTML = rows.map(r => {
+    const ch = r.change > 0 ? `<span class="chg up">▲${r.change}</span>` : r.change < 0 ? `<span class="chg down">▼${-r.change}</span>` : `<span class="chg flat">–</span>`;
+    return `<tr><td class="r num">${r.rank} ${ch}</td>
+      <td class="team-cell">${logo(r.logo)}${esc(r.name)}</td>
+      <td class="hide-sm num">${r.record}</td>
+      <td class="r num ${r.adj_em >= 0 ? "em-pos" : "em-neg"}">${r.adj_em > 0 ? "+" : ""}${r.adj_em.toFixed(1)}</td>
+      <td class="r num">${r.adj_o.toFixed(1)}<span class="sm">${r.o_rank}</span></td>
+      <td class="r num">${r.adj_d.toFixed(1)}<span class="sm">${r.d_rank}</span></td>
+      <td class="r num hide-sm">${r.elo}</td></tr>`;
+  }).join("");
+  $("#rank-more").style.display = state.rq ? "none" : "";
+  $("#rank-more").textContent = state.rankAll ? "Show top 50" : `Show all ${D.rankings.length} teams`;
+}
+
+function renderRecord() {
+  // Calibration chart
+  const W = 420, H = 310, P = { l: 40, r: 20, t: 10, b: 44 }, iw = W - P.l - P.r, ih = H - P.t - P.b;
+  const X = v => P.l + v * iw, Y = v => P.t + (1 - v) * ih;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Calibration chart">`;
+  for (let v = 0; v <= 1.001; v += .25) {
+    svg += `<line x1="${X(0)}" x2="${X(1)}" y1="${Y(v)}" y2="${Y(v)}" stroke="#263142"/>`;
+    svg += `<text x="${P.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v * 100}%</text>`;
+    svg += `<text x="${X(v)}" y="${H - 26}" text-anchor="middle">${v * 100}%</text>`;
+  }
+  svg += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="#5d6a7d" stroke-dasharray="4 4"/>`;
+  const pts = D.season_so_far.calibration;
+  svg += `<polyline fill="none" stroke="#ff7a1a" stroke-width="2" points="${pts.map(p => X(p.predicted) + "," + Y(p.actual)).join(" ")}"/>`;
+  svg += pts.map(p => `<circle cx="${X(p.predicted)}" cy="${Y(p.actual)}" r="4.5" fill="#ff7a1a"><title>Predicted ${pct(p.predicted)} → won ${pct(p.actual)}</title></circle>`).join("");
+  svg += `<text x="${P.l + iw / 2}" y="${H - 4}" text-anchor="middle">Predicted home win probability</text></svg>`;
+  $("#calib").innerHTML = svg + `<div class="legend"><span><i style="background:#ff7a1a"></i>Model</span><span><i style="background:#5d6a7d"></i>Perfect</span></div>`;
+
+  // Weekly accuracy bars
+  const wk = D.season_so_far.weekly.filter(w => w.games >= 20);
+  const bw = iw / Math.max(wk.length, 1);
+  let s2 = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Weekly accuracy">`;
+  const Y2 = v => P.t + (1 - (v - .5) / .5) * ih;
+  for (let v = .5; v <= 1.001; v += .1) {
+    s2 += `<line x1="${X(0)}" x2="${X(1)}" y1="${Y2(v)}" y2="${Y2(v)}" stroke="#263142"/><text x="${P.l - 6}" y="${Y2(v) + 4}" text-anchor="end">${Math.round(v * 100)}%</text>`;
+  }
+  wk.forEach((w, i) => {
+    const a = w.correct / w.games, x = P.l + i * bw + bw * .18, wd = bw * .64;
+    s2 += `<rect x="${x}" y="${Y2(a)}" width="${wd}" height="${Y2(.5) - Y2(a)}" rx="3" fill="#ff7a1a"><title>${w.correct}/${w.games}</title></rect>`;
+    s2 += `<text x="${x + wd / 2}" y="${Y2(a) - 6}" text-anchor="middle" style="fill:#e8edf4">${Math.round(a * 100)}%</text>`;
+    s2 += `<text x="${x + wd / 2}" y="${H - 26}" text-anchor="middle">${new Date(w.week + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}</text>`;
+  });
+  $("#weekly").innerHTML = s2 + `</svg>`;
+
+  // Backtest table
+  const best = Math.min(...D.backtest.map(r => r.log_loss));
+  $("#backtest").innerHTML = `<thead><tr><th>Model</th><th class="r">Accuracy</th><th class="r">Log loss</th><th class="r">Brier</th></tr></thead><tbody>` +
+    D.backtest.map(r => `<tr><td>${esc(r.model)}</td><td class="r num">${pct(r.accuracy)}</td><td class="r num ${r.log_loss === best ? "best" : ""}">${r.log_loss.toFixed(3)}</td><td class="r num">${r.brier.toFixed(3)}</td></tr>`).join("") + "</tbody>";
+  renderResults();
+}
+
+function renderResults() {
+  let rs = D.recent_results;
+  if (state.res === "miss") rs = rs.filter(r => !r.correct).sort((a, b) => Math.abs(b.home_win_prob - .5) - Math.abs(a.home_win_prob - .5));
+  if (state.res === "close") rs = rs.filter(r => Math.abs(r.home_win_prob - .5) < .1);
+  $("#results").innerHTML = rs.slice(0, 80).map(r => {
+    const homeFav = r.home_win_prob >= .5, fp = homeFav ? r.home_win_prob : 1 - r.home_win_prob;
+    const fav = homeFav ? r.home : r.away;
+    return `<li><span class="${r.correct ? "ok" : "no"}">${r.correct ? "✓" : "✗"}</span>
+      <span>${esc(r.away)} ${r.away_score} @ ${esc(r.home)} ${r.home_score}</span>
+      <span class="p">${esc(fav)} ${pct(fp)}</span></li>`;
+  }).join("") || `<li>No games.</li>`;
+}
+</script>
+</body>
+</html>
