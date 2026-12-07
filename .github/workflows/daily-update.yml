@@ -4,7 +4,8 @@ name: Daily update
 
 on:
   schedule:
-    - cron: "23 10 * * *"     # 10:23 UTC = 5:23 AM Eastern (6:23 AM during daylight time)
+    - cron: "23 10 * * *"     # 5:23 AM Eastern
+    - cron: "47 18 * * *"     # 1:47 PM Eastern, backup before evening games
   workflow_dispatch:          # lets you run it by hand from the Actions tab
 
 permissions:
